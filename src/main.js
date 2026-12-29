@@ -11,7 +11,7 @@ import { trampolineFlight, throughHoop, createPinRack, knockPin, advancePins } f
 import { themeFor } from './environment.js';
 import { APP_VERSION, watchForUpdates, applyUpdate } from './updates.js';
 import { hydrateIcons, setIcon } from './icons.js';
-import { WORLDS, ROUND, CAMPAIGN, holeLabel, builtCount, nextInRound } from './round.js';
+import { WORLDS, ROUND, CAMPAIGN, holeLabel, builtCount, nextInRound, menuWorlds } from './round.js';
 import { createGolfBall } from './ball.js';
 import * as activeLayout from './layout.js';
 import { puttingContext, puttSpeed, puttLengthAt, PUTT_MAX } from './putting.js';
@@ -1165,22 +1165,21 @@ function holeCard(slot){
       <span class="hole-number">${number}</span><strong>${level.name}</strong>
       <small>${level.feature}</small><span class="hole-meta">PAR ${level.par}${slot.finale?' · '+t('FINAL'):''} · <span id="record-${level.id}">${t('Inget rekord')}</span></span></a>`;
 }
-const worldRange=(world,w)=>`${world.label?`${world.label} · `:''}${t('HÅL {from}–{to}',{from:holeLabel(w*6+1),to:holeLabel(w*6+6)})}`;
-// Special worlds (Spökhamnen) are shown first while they are in season.
-const menuOrder=()=>WORLDS.map((world,w)=>[world,w]).sort(([a],[b])=>!!b.special-!!a.special);
-function worldSection([world,w]){
+const worldRange=({world,w,inSeason})=>`${inSeason&&world.label?`${world.label} · `:''}${t('HÅL {from}–{to}',{from:holeLabel(w*6+1),to:holeLabel(w*6+6)})}`;
+function worldSection(entry){
+  const {world}=entry;
   const slots=ROUND.filter(slot=>slot.world===world),mine=worldProgress(localStorage,world);
   const status=mine.played===mine.total?t('Klarad ✓'):mine.played?t('{played} av {total} klarade',mine):t('Inte spelad'),built=mine.played===mine.total?6:0;
   return `<section class="world-section" data-world="${world.key}">
-    <header><div><span class="world-range">${worldRange(world,w)}</span><h3>${world.name}</h3></div>
+    <header><div><span class="world-range">${worldRange(entry)}</span><h3>${world.name}</h3></div>
     <span class="world-badges"><span id="stars-${world.key}" class="world-stars"></span><span class="world-status${built===6?' done':''}">${status}</span></span></header>
     <div class="hole-grid">${slots.map(holeCard).join('')}</div></section>`;
 }
 function configureMenu(){
   // Progress is the player's: holes cleared and stars, from each hole's best score.
   const campaign=campaignProgress(localStorage);
-  $('menuWorlds').innerHTML=menuOrder().map(([world,w])=>{const built=builtCount(world),mine=worldProgress(localStorage,world);
-    return `<div class="menu-world${world.special?' special':''}" data-world="${world.key}"><div class="menu-world-head"><strong>${world.name}</strong><span>${worldRange(world,w)}</span></div>
+  $('menuWorlds').innerHTML=menuWorlds().map(entry=>{const {world}=entry,built=builtCount(world),mine=worldProgress(localStorage,world);
+    return `<div class="menu-world${world.special?' special':''}" data-world="${world.key}"><div class="menu-world-head"><strong>${world.name}</strong><span>${worldRange(entry)}</span></div>
       <div class="menu-progress" role="img" aria-label="${t('{played} av {total} hål klarade',mine)}">${ROUND.filter(s=>s.world===world).map(s=>`<i class="${s.level&&localStorage.getItem(s.level.recordKey)?'built':''}"></i>`).join('')}</div>
       <small>${mine.played===mine.total?t('Klarad ✓'):mine.played?t('{played} av {total} klarade',mine):t('Inte spelad')} · ${world.tagline}</small>
       ${built?`<div class="menu-world-foot"><span class="world-stars">${worldStars(localStorage,world).stars}/${worldStars(localStorage,world).max} ★</span><button class="world-play" data-world="${world.key}">${t('Spela {n} hål',{n:built})} <span>→</span></button></div>`:''}</div>`}).join('');
@@ -1244,7 +1243,7 @@ $('menuEnding').addEventListener('click',()=>{$('menu').classList.add('hidden');
 function configureLevelUI(){
   const campaign=campaignProgress(localStorage);
   $('levelSummary').textContent=t('{played} av {total} hål klarade · ★ {stars} av {max} stjärnor',campaign);
-  $('levelOptions').innerHTML=menuOrder().map(worldSection).join('');
+  $('levelOptions').innerHTML=menuWorlds().map(worldSection).join('');
   const number=holeLabel(SELECTION.slot.hole);
   const holeText=t('HÅL {n}',{n:number});
   const theme=themeFor(LEVEL.id);

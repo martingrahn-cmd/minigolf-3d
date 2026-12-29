@@ -25,7 +25,7 @@ export const WORLDS = [
   {
     // The Halloween special: the five early prototypes, rebuilt as a haunted
     // harbour. A world of its own, outside the campaign's stars and ending.
-    key:'halloween',name:'Spökhamnen',finale:'Spökhamnens final',special:true,label:'HALLOWEEN',
+    key:'halloween',name:'Spökhamnen',finale:'Spökhamnens final',special:true,label:'HALLOWEEN',season:['10-01','11-07'],
     tagline:'Fullmåne, dimma och pumplyktor i en hemsökt hamn.',
     slots:[12,11,10,13,9,26],
   },
@@ -33,6 +33,15 @@ export const WORLDS = [
 
 // The campaign is the three worlds of the 18-hole round; special worlds stand beside it.
 export const isCampaignSlot=slot=>!slot.world.special;
+
+// The worlds in the menu's order, each with its place in the round (`w`). A special
+// world comes first with its label while it is in season, every year (month-day,
+// both days included); the rest of the year it stands last, as its holes are numbered.
+export function menuWorlds(now=new Date()){
+  const today=`${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  return WORLDS.map((world,w)=>({world,w,inSeason:!!world.season&&today>=world.season[0]&&today<=world.season[1]}))
+    .sort((a,b)=>b.inSeason-a.inSeason);
+}
 
 // The early prototypes are now Spökhamnen's holes. Old ?proto= links still find them.
 export const PROTOTYPES = [];
