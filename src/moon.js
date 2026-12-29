@@ -137,6 +137,7 @@ export function createMoonEnvironment(scene,level,dress){
     uniforms:{top:{value:new THREE.Color(0x120c30)},bottom:{value:new THREE.Color(MOON_THEME.horizon)}},
     vertexShader:'varying vec3 vPosition;void main(){vPosition=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`uniform vec3 top;uniform vec3 bottom;varying vec3 vPosition;void main(){float h=normalize(vPosition).y;gl_FragColor=vec4(mix(bottom,top,smoothstep(-.35,.6,h)),1.);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`}));sky.castShadow=sky.receiveShadow=false;sky.frustumCulled=false;
   const stars=[];

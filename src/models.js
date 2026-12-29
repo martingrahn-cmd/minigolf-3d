@@ -1,4 +1,6 @@
+import { BufferAttribute, Mesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Blender models from blender/build.py, exported to public/assets/models. They are
 // loaded before a hole is built; code that draws a part asks for an instance and
@@ -18,9 +20,29 @@ export async function preloadModels(names){
     try{
       const gltf=await loader.loadAsync(url(name));
       gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+      if(/^forest\/tree-/.test(name))foldColors(gltf.scene);
       library.set(name,gltf.scene);
     }catch(error){console.warn('Kunde inte läsa modell',name,error);library.set(name,null)}
   }));
+}
+
+// One mesh per part instead of one per colour: the colours move into the vertices.
+// For models drawn many times over, whose materials differ in little but colour.
+function foldColors(root){
+  const parts=[];root.traverse(o=>{if(o.children.length>1&&o.children.every(c=>c.isMesh))parts.push(o)});
+  for(const part of parts){
+    const meshes=[...part.children],geometries=meshes.map(o=>{
+      o.updateMatrix();
+      const geometry=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrix),{r,g,b}=o.material.color;
+      const colors=new Float32Array(geometry.attributes.position.count*3);for(let i=0;i<colors.length;i+=3)colors.set([r,g,b],i);
+      return geometry.setAttribute('color',new BufferAttribute(colors,3));
+    });
+    const merged=mergeGeometries(geometries);geometries.forEach(g=>g.dispose());if(!merged)continue;
+    const material=meshes[0].material.clone();material.color.set(0xffffff);material.vertexColors=true;
+    material.roughness=meshes.reduce((sum,o)=>sum+o.material.roughness,0)/meshes.length;
+    const mesh=new Mesh(merged,material);mesh.castShadow=mesh.receiveShadow=true;
+    part.remove(...meshes);part.add(mesh);
+  }
 }
 
 // A fresh copy that shares geometry and materials with the loaded model.

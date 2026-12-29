@@ -30,7 +30,10 @@ export function createForestVillage(scene,level,kit,animated){
   const timber=material(0x76503a),picket=material(0xf6ead2),rope=material(0xc6ab74),hedge=material(0x4f8a2c);
   const smokeTexture=glowTexture(),smoke=[],chimneys=[],sails=[],washing=[],lights=[];
   const kinds=['home','farm','pond','home','market','apiary','home','farm'];
-  const place=(g,name,x,z,rot=0,scale=1)=>{const o=modelInstance(name);if(!o)return null;o.position.set(x,0,z);o.rotation.y=rot;o.scale.setScalar(scale);g.add(o);return o};
+  // What stands still is merged with the rest of the scenery (batchForestMeshes).
+  const still=o=>{o.traverse(n=>{if(n.isMesh)n.userData.forestStatic=true});return o};
+  const placeMoving=(g,name,x,z,rot=0,scale=1)=>{const o=modelInstance(name);if(!o)return null;o.position.set(x,0,z);o.rotation.y=rot;o.scale.setScalar(scale);g.add(o);return o};
+  const place=(...args)=>{const o=placeMoving(...args);return o&&still(o)};
   const walkers=[],swimmers=[],bees=[],falls=[];
   sites.forEach((s,i)=>{
     // The island itself, from the same generator as the course islands.
@@ -46,14 +49,14 @@ export function createForestVillage(scene,level,kit,animated){
   });
   function home(g,i){
     // A cottage facing the course, its windows glowing.
-    const cottage=modelInstance('forest/cottage');cottage.position.set(0,0,-.6);g.add(cottage);
-    cottage.traverse(o=>{if(o.isMesh&&o.material.name==='Window'){o.material=o.material.clone();lights.push({mat:o.material,phase:random()*6})}});
+    const cottage=modelInstance('forest/cottage');cottage.position.set(0,0,-.6);g.add(still(cottage));
+    cottage.traverse(o=>{if(o.isMesh&&o.material.name==='Window'){o.userData.forestStatic=false;o.material=o.material.clone();lights.push({mat:o.material,phase:random()*6})}});
     g.updateMatrixWorld(true);chimneys.push(new THREE.Vector3(.75,4.15,-.8).applyMatrix4(g.matrixWorld));
     // A well or a windmill on alternate islands.
-    if(i%2===0){const well=modelInstance('forest/well');if(well){well.position.set(2.6,0,1.2);g.add(well)}}
+    if(i%2===0){const well=modelInstance('forest/well');if(well){well.position.set(2.6,0,1.2);g.add(still(well))}}
     else{
       const mill=modelInstance('forest/windmill');
-      if(mill){mill.position.set(-2.6,0,-1.4);mill.scale.setScalar(.8);mill.rotation.y=.4;g.add(mill);mill.traverse(o=>{if(o.name==='sails')sails.push({object:o,speed:.5+random()*.4})})}
+      if(mill){mill.position.set(-2.6,0,-1.4);mill.scale.setScalar(.8);mill.rotation.y=.4;g.add(still(mill));mill.traverse(o=>{if(o.name!=='sails')return;sails.push({object:o,speed:.5+random()*.4});o.traverse(n=>{n.userData.forestStatic=false})})}
     }
     // Garden beds with flowers and a little hedge.
     const blooms=[0xff8fb8,0xffe066,0xffffff,0xc9a0ff,0xff9f5a];
@@ -106,7 +109,7 @@ export function createForestVillage(scene,level,kit,animated){
   // Animals wander between random points on their island, pausing to graze or peck.
   function walker(g,name,count,radius,speed,kind,scale=1){
     for(let k=0;k<count;k++){
-      const o=place(g,name,(random()-.5)*radius,(random()-.5)*radius,random()*6,scale);if(!o)continue;
+      const o=placeMoving(g,name,(random()-.5)*radius,(random()-.5)*radius,random()*6,scale);if(!o)continue;
       walkers.push({o,radius,speed,kind,target:new THREE.Vector3(),wait:random()*3,phase:random()*6});
     }
   }
@@ -125,7 +128,7 @@ export function createForestVillage(scene,level,kit,animated){
     const surface=new THREE.Mesh(new THREE.CircleGeometry(1.9,32),water);surface.rotation.x=-Math.PI/2;surface.position.set(.4,.04,.3);g.add(surface);
     for(let k=0;k<16;k++){const a=k/16*Math.PI*2;const stone=add(g,new THREE.DodecahedronGeometry(.22+random()*.1,0),material(0xb9a58c),.4+Math.cos(a)*2.0,.08,.3+Math.sin(a)*2.0);stone.scale.y=.6}
     for(let k=0;k<10;k++){const a=random()*Math.PI*2;add(g,new THREE.CylinderGeometry(.02,.02,.7+random()*.4,4),hedge,.4+Math.cos(a)*1.75,.38,.3+Math.sin(a)*1.75)}
-    for(let k=0;k<3;k++){const d=place(g,'forest/duck',.4,.3,0,1.3);if(d)swimmers.push({o:d,cx:.4,cz:.3,r:.7+k*.35,speed:(k%2?1:-1)*(.25+random()*.2),phase:random()*6})}
+    for(let k=0;k<3;k++){const d=placeMoving(g,'forest/duck',.4,.3,0,1.3);if(d)swimmers.push({o:d,cx:.4,cz:.3,r:.7+k*.35,speed:(k%2?1:-1)*(.25+random()*.2),phase:random()*6})}
     place(g,'forest/bench',-1.5,-2.2,.3);place(g,'forest/bench',2.4,-1.6,-.5);
     const t=tree(g,-2.6,0,1.2,.5,140+i*5,animated);
     // A little waterfall spills off the island's far edge into the clouds.

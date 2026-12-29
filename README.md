@@ -173,6 +173,19 @@ Rotvoltens spelbana och bollbana använder samma tredimensionella ram i `src/loo
 Törnkronans luckor och signallyktor delar `trapdoorPose` i `src/trapdoors.js`. De sex synliga halvorna fälls ner från ytterkanterna; varken den vanliga golvmeshen eller öarnas terräng fyller hålen. Stöd kontrolleras även när bollen står stilla eller spelaren startar mätaren. Ett nytt slag på en lucka ersätter inte den senaste säkra återställningsplatsen. Törnhjulets två armar delar radie, räckvidd och rotation med kollisionen, och kan träffa en vilande boll. `src/crown.js` bygger luckor, bladådring, gångjärn, lyktor, snidade ugglevakter, törnhjul och kronport. `tests/crown.test.js` täcker synlig rörelse kontra stöd, varningsfärger, tajmning över hela cykeln, stängda genvägar och en fullföljd runda på fyra respektive fem slag. `scripts/probe-crown.mjs` är ett separat verktyg för att mäta öppningsslag under balansering.
 
 
+## Flyt och grafiknivåer
+
+Fysiken går i fasta steg om 1/120 sekund på alla datorer. `src/between.js` ritar bollen och de rörliga hindren mellan de två senaste stegen, så att rullningen är jämn även på 144 Hz och i slow motion. Värdena lånas bara ut till bilden; fysiken får tillbaka sina egna innan nästa steg, så repriser och topplistor påverkas inte. `createPace` jämnar ut webbläsarens avrundade tider.
+
+`src/quality.js` väljer hur mycket grafik datorn får: `max`, `high`, `medium`, `low` eller `minimal`. Spelet börjar på högsta nivån, eller lägre på grafikkretsar som är kända för att vara svaga, och går ned ett steg när rutorna fortsätter att komma sent. Nivån sparas i webbläsaren till nästa version av spelet. Lägg till `?quality=low` i adressen för att låsa en nivå och titta på den.
+
+Tänk på det här när nya saker byggs:
+
+- Stillastående saker ska slås ihop: `forestStatic` i skogen, `compact` i `src/life-kit.js` annars. Varje separat del ritas flera gånger per ruta.
+- Skuggorna ritas en gång per ruta, på begäran från `draw` i `src/main.js`.
+- Egna shaders behöver både `tonemapping_fragment` och `colorspace_fragment`, annars får de fel färg på nivåerna utan efterbehandling.
+- Nya värden som fysiken flyttar och som syns i bild läggs till i listan `between` i `src/main.js`.
+
 ## Närputt
 
 Inom 5,5 meter från koppen, på en fri och plan green, byts tidsmätaren mot ett reglage för **rulllängd i meter**. Klicka på hålet i spelvyn eller översikten för att sikta, dra reglaget och välj **Putta** (eller mellanslag). Putten har inget separat precisionstryck och följer vald riktning. Siktets längd visar vald rulllängd; uppgiften bredvid reglaget visar avståndet till koppen. **Fullt slag** växlar tillbaka till den vanliga mätaren. Rulllängden räknas från underlagets friktion; hjälp aktiveras inte genom sarg, gap, port eller snurra. Reglaget börjar på **1 meter** varje hål och behåller sedan spelarens eget val; avståndet till koppen fyller aldrig i kraften. Långsamma bollars fångstradie är 38 cm i stället för 45 cm, så tydliga kantmissar rullar förbi. Riktigt korta puttar förblir förlåtande. Hårda slags precision är oförändrad.

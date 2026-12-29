@@ -534,3 +534,5 @@ body:has(#win:not(.hidden)) .qa-panel{top:auto;bottom:10px}
 @media(prefers-reduced-motion:reduce){.trophy-toast{transition:opacity .3s;transform:translate(-50%,0);opacity:0}.trophy-toast.show{opacity:1}}
 .score-best{margin:-6px 0 14px;font:800 12px 'DM Sans',sans-serif;letter-spacing:.04em;color:#e26d59}
 #scoreBoard{margin-top:8px}
+/* On weak graphics the panels over the course skip the blur behind them: it is redone every frame. */
+:is([data-quality=low],[data-quality=minimal]) :is(.score-card,.route-card,.control-panel,.mp-board,.mp-react-bar button){backdrop-filter:none}

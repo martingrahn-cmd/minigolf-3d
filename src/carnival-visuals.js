@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { compact } from './life-kit.js';
 
 const mat=(color,emissive=0)=>new THREE.MeshStandardMaterial({color,roughness:.4,metalness:.18,emissive,emissiveIntensity:.7});
 function mesh(group,geometry,material,x=0,y=0,z=0){
@@ -31,7 +32,7 @@ function pinModel(white,pink,forest=false){
       const feather=mesh(root,new THREE.ConeGeometry(.04,.065,3),ivory,-.315,y,0);feather.rotation.z=Math.PI;
     }
   }
-  return root;
+  return compact(root);
 }
 
 export function createCarnival(scene,level){
@@ -42,8 +43,8 @@ export function createCarnival(scene,level){
   const navy=forest?wood(0x65412b):mat(0x263759),pink=forest?wood(0x86733a):mat(0xff80b9,0x922951),gold=forest?wood(0xd3a550):mat(0xffcf75),cyan=forest?new THREE.MeshStandardMaterial({color:0x8eefd0,emissive:0x2c947d,emissiveIntensity:.5,roughness:.35}):mat(0x8ffff0,0x289d98),white=forest?wood(0xd2a971):mat(0xf8f2e9);
   const group=new THREE.Group();group.position.set(drum.x,0,drum.z);scene.add(group);
   mesh(group,new THREE.CylinderGeometry(1.68,1.42,.5,48),navy,0,-.25,0);
-  const lip=mesh(group,new THREE.TorusGeometry(1.53,.1,10,64),pink,0,.015,0);lip.rotation.x=Math.PI/2;
-  const skin=new THREE.Group();group.add(skin);
+  const lip=mesh(group,new THREE.TorusGeometry(1.53,.1,10,64),pink,0,.015,0);lip.rotation.x=Math.PI/2;lip.name='lip';
+  const skin=new THREE.Group();skin.name='skin';group.add(skin);
   mesh(skin,new THREE.CylinderGeometry(drum.radius,drum.radius,.035,48),forest?wood(0xebd6a6):cyan,0,.065,0);
   const emblem=mesh(skin,star(.78),forest?pink:white,0,.09,0);emblem.rotation.x=-Math.PI/2;
   if(forest){
@@ -64,10 +65,14 @@ export function createCarnival(scene,level){
     mesh(group,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),24,.016,5,false),gold);
     mesh(group,new THREE.SphereGeometry(.055,8,6),white,Math.cos(angle)*1.55,.08,Math.sin(angle)*1.55);
   }
+  // The drumhead and its rim bounce; the rest of the drum is one piece per material.
+  compact(skin);compact(group,['skin','lip']);
+  // Paint and fixtures that never move, merged below.
+  const fixed=new THREE.Group();scene.add(fixed);
   // Inlaid arrows and a glowing target keep the take-off readable from the tee.
   for(let i=0;i<4;i++){
     const shape=new THREE.Shape();shape.moveTo(.3,0);shape.lineTo(-.2,.32);shape.lineTo(-.05,0);shape.lineTo(-.2,-.32);shape.closePath();
-    const arrow=mesh(scene,new THREE.ShapeGeometry(shape),gold,drum.x-2-i*.85,.07,0);arrow.rotation.x=-Math.PI/2;
+    const arrow=mesh(fixed,new THREE.ShapeGeometry(shape),gold,drum.x-2-i*.85,.07,0);arrow.rotation.x=-Math.PI/2;
   }
 
   const ringGroup=new THREE.Group();ringGroup.position.set(hoop.x,hoop.y,hoop.z);scene.add(ringGroup);
@@ -78,6 +83,7 @@ export function createCarnival(scene,level){
   for(let i=0;i<16;i++){
     const a=i*Math.PI/8;
     bulbs.push(mesh(ringGroup,new THREE.SphereGeometry(.075,8,6),cyan,-.08,Math.cos(a)*(hoop.radius+.19),Math.sin(a)*(hoop.radius+.19)));
+    bulbs[i].name='bulb';
   }
   if(forest){
     const leaf=new THREE.MeshStandardMaterial({color:0x6e9f37,roughness:.9,flatShading:true});
@@ -105,21 +111,21 @@ export function createCarnival(scene,level){
   }
   // The crystal holds the forest ring aloft. The harbour version uses supports.
   for(const side of forest?[]:[-1,1]){
-    mesh(scene,new THREE.CylinderGeometry(.13,.22,6,forest?7:12),navy,hoop.x,-.3,side*(hoop.radius+.6));
-    const foot=mesh(scene,forest?new THREE.IcosahedronGeometry(.7,0):new THREE.CylinderGeometry(.54,.68,.3,12),pink,hoop.x,-3.2,side*(hoop.radius+.6));
+    mesh(fixed,new THREE.CylinderGeometry(.13,.22,6,forest?7:12),navy,hoop.x,-.3,side*(hoop.radius+.6));
+    const foot=mesh(fixed,forest?new THREE.IcosahedronGeometry(.7,0):new THREE.CylinderGeometry(.54,.68,.3,12),pink,hoop.x,-3.2,side*(hoop.radius+.6));
     if(forest)foot.scale.set(1,.7,1);
     const a=new THREE.Vector3(hoop.x,1.4,side*(hoop.radius+.6)),b=new THREE.Vector3(hoop.x,hoop.y,side*hoop.radius);
-    const strut=mesh(scene,new THREE.CylinderGeometry(.07,.07,a.distanceTo(b),10),gold);
+    const strut=mesh(fixed,new THREE.CylinderGeometry(.07,.07,a.distanceTo(b),10),gold);
     strut.position.copy(a).add(b).multiplyScalar(.5);strut.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.sub(a).normalize());
   }
 
   // Bowling lane markings are paint; only standing pins collide with the ball.
   const laneLength=lane.x2-lane.x1,laneCenter=(lane.x1+lane.x2)/2;
   const lanePaint=mat(0xb58d68);
-  for(let i=0;i<7;i++)mesh(scene,new THREE.BoxGeometry(laneLength-.14,.007,.022),lanePaint,laneCenter,.047,-1.5+i*.5);
+  for(let i=0;i<7;i++)mesh(fixed,new THREE.BoxGeometry(laneLength-.14,.007,.022),lanePaint,laneCenter,.047,-1.5+i*.5);
   for(const side of [-1,1]){
-    mesh(scene,new THREE.BoxGeometry(laneLength-.14,.018,.08),navy,laneCenter,.055,side*1.72);
-    for(let i=0;i<13;i++)mesh(scene,new THREE.BoxGeometry(.22,.02,.1),i%2?pink:cyan,lane.x1+.15+i*(laneLength-.3)/12,.075,side*1.72);
+    mesh(fixed,new THREE.BoxGeometry(laneLength-.14,.018,.08),navy,laneCenter,.055,side*1.72);
+    for(let i=0;i<13;i++)mesh(fixed,new THREE.BoxGeometry(.22,.02,.1),i%2?pink:cyan,lane.x1+.15+i*(laneLength-.3)/12,.075,side*1.72);
   }
   // Painted hazard stripes follow the actual unguarded edges, including the end.
   for(const edge of level.openEdges||[]){
@@ -127,15 +133,15 @@ export function createCarnival(scene,level){
     const count=Math.ceil(length/.3);
     for(let i=0;i<count;i++){
       const t=(i+.5)/count,x=vertical?edge.x:edge.x1+t*length,z=vertical?edge.z1+t*length:edge.z;
-      mesh(scene,new THREE.BoxGeometry(vertical?.16:length/count*.82,.025,vertical?length/count*.82:.16),i%2?navy:gold,x,.073,z);
+      mesh(fixed,new THREE.BoxGeometry(vertical?.16:length/count*.82,.025,vertical?length/count*.82:.16),i%2?navy:gold,x,.073,z);
     }
   }
   // End arrow signals the turn to the flag; beyond this edge is open water.
-  const turn=mesh(scene,new THREE.BoxGeometry(.1,.025,.75),gold,18.9,.075,0);
-  const turnTip=mesh(scene,new THREE.ConeGeometry(.17,.3,3),gold,18.9,.08,-.47);turnTip.rotation.x=-Math.PI/2;
+  const turn=mesh(fixed,new THREE.BoxGeometry(.1,.025,.75),gold,18.9,.075,0);
+  const turnTip=mesh(fixed,new THREE.ConeGeometry(.17,.3,3),gold,18.9,.08,-.47);turnTip.rotation.x=-Math.PI/2;
   for(const z of [-1.6,-.8,0,.8,1.6]){
     const shape=new THREE.Shape();shape.moveTo(.22,0);shape.lineTo(-.15,.13);shape.lineTo(-.15,-.13);shape.closePath();
-    const arrow=mesh(scene,new THREE.ShapeGeometry(shape),navy,14.4-Math.abs(z)*.3,.075,z);arrow.rotation.x=-Math.PI/2;
+    const arrow=mesh(fixed,new THREE.ShapeGeometry(shape),navy,14.4-Math.abs(z)*.3,.075,z);arrow.rotation.x=-Math.PI/2;
   }
   const pins=level.pins.map(pin=>{
     const pivot=new THREE.Group();pivot.position.set(pin.x,.04,pin.z);scene.add(pivot);
@@ -143,10 +149,11 @@ export function createCarnival(scene,level){
     return pivot;
   });
   for(const [x,z] of [[19,-7],[21.3,3.5]]){
-    mesh(scene,new THREE.CylinderGeometry(.85,1,.28,20),navy,x,-.1,z);
+    mesh(fixed,new THREE.CylinderGeometry(.85,1,.28,20),navy,x,-.1,z);
     const trophy=pinModel(white,pink,forest);trophy.position.set(x,.04,z);trophy.scale.setScalar(1.7);scene.add(trophy);
-    const ring=mesh(scene,new THREE.TorusGeometry(.85,.055,8,40),cyan,x,.08,z);ring.rotation.x=Math.PI/2;
+    const ring=mesh(fixed,new THREE.TorusGeometry(.85,.055,8,40),cyan,x,.08,z);ring.rotation.x=Math.PI/2;
   }
+  compact(ringGroup,['bulb']);compact(fixed);
   let bounce=0,flash=0;
   const rising=pins.map(()=>0),riseDuration=.38;
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
