@@ -36,7 +36,8 @@ export function createCoach(storage,$){
   let current=null,shownAt=0;
   const done=key=>{if(!key)return;seen.add(key);save();if(current===key)hide()};
   function hide(){bubble.hidden=true;current=null}
-  bubble.querySelector('.coach-ok').addEventListener('click',e=>{e.stopPropagation();done(current)});
+  // Focus is let go too, so Space goes on to the shot instead of pressing this button again.
+  bubble.querySelector('.coach-ok').addEventListener('click',e=>{e.stopPropagation();e.currentTarget.blur();done(current)});
   function place(){
     const tip=TIPS[current],el=tip.anchor==='scene'?null:$(tip.anchor),r=el?.getBoundingClientRect();
     bubble.dataset.anchor=tip.anchor;
