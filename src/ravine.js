@@ -99,7 +99,10 @@ function mill(scene,animated){
   waterGeo.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,0,.12,1,.12,0,1,1,1],2));waterGeo.setIndex([0,2,1,1,2,3,2,4,3,3,4,5]);waterGeo.computeVertexNormals();
   const water=add(scene,waterGeo,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,
     uniforms:{time:{value:0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`varying vec2 vUv;uniform float time;void main(){float bands=pow(.5+.5*sin(vUv.y*95.-time*6.+sin(vUv.x*20.)*2.),8.);float edges=smoothstep(0.,.16,vUv.x)*smoothstep(1.,.84,vUv.x);gl_FragColor=vec4(mix(vec3(.24,.65,.57),vec3(.88,1.,.89),bands),edges*.72);}`,
+    fragmentShader:`varying vec2 vUv;uniform float time;void main(){float bands=pow(.5+.5*sin(vUv.y*95.-time*6.+sin(vUv.x*20.)*2.),8.);float edges=smoothstep(0.,.16,vUv.x)*smoothstep(1.,.84,vUv.x);gl_FragColor=vec4(mix(vec3(.24,.65,.57),vec3(.88,1.,.89),bands),edges*.72);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    }`,
   }));water.castShadow=false;water.receiveShadow=false;water.userData.forestStatic=false;animated.push({object:water,type:'water',phase:0});
 }
 

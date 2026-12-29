@@ -77,7 +77,8 @@ export function createCrowd(scene,name,count,tints={}){
 }
 
 // Soft billboard puffs (smoke, steam, spray) in one draw call; works for the
-// perspective camera and the orthographic overview alike.
+// perspective camera and the orthographic overview alike. The colour is finished in
+// the shader when nothing after it does (the levels without post-processing).
 export function createPuffs(scene,{count,color,size,opacity,life,gravity=0,grow=1.8,texture,additive=false}){
   const position=new Float32Array(count*3),age=new Float32Array(count).fill(1),velocity=new Float32Array(count*3);
   const geometry=new THREE.BufferGeometry();
@@ -88,15 +89,18 @@ export function createPuffs(scene,{count,color,size,opacity,life,gravity=0,grow=
       void main(){vAge=age;vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;
         float persp=projectionMatrix[2][3]==-1.?-mv.z:1.;gl_PointSize=age>=1.?0.:size*(.45+age*grow)*projectionMatrix[1][1]*viewH*.5/persp;}`,
     fragmentShader:`uniform sampler2D map;uniform vec3 color;uniform float opacity;varying float vAge;
-      void main(){vec4 t=texture2D(map,gl_PointCoord);float a=t.a*opacity*smoothstep(0.,.12,vAge)*(1.-vAge);if(a<.01)discard;gl_FragColor=vec4(color*t.rgb,a);}`,
+      void main(){vec4 t=texture2D(map,gl_PointCoord);float a=t.a*opacity*smoothstep(0.,.12,vAge)*(1.-vAge);if(a<.01)discard;gl_FragColor=vec4(color*t.rgb,a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
     transparent:true,depthWrite:false,blending:additive?THREE.AdditiveBlending:THREE.NormalBlending,
   });
   const points=new THREE.Points(geometry,material);points.frustumCulled=false;points.renderOrder=2;scene.add(points);
+  const drawn=new THREE.Vector2();points.onBeforeRender=renderer=>{material.uniforms.viewH.value=renderer.getDrawingBufferSize(drawn).y};
   let next=0;
   return {
     emit(x,y,z,vx=0,vy=0,vz=0){const i=next;next=(next+1)%count;position.set([x,y,z],i*3);velocity.set([vx,vy,vz],i*3);age[i]=0},
     update(dt){
-      material.uniforms.viewH.value=window.innerHeight*Math.min(window.devicePixelRatio||1,2);
       for(let i=0;i<count;i++){
         if(age[i]>=1)continue;age[i]=Math.min(1,age[i]+dt/life);
         velocity[i*3+1]-=gravity*dt;for(let k=0;k<3;k++)position[i*3+k]+=velocity[i*3+k]*dt;

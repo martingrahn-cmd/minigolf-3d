@@ -37,6 +37,8 @@ import * as leaderboard from './leaderboard.js';
 import { createGhostBalls } from './ghost-balls.js';
 import { STROKE_CAP } from './room.js';
 import { createCoach } from './coach.js';
+import { createBetween, createPace } from './between.js';
+import { createQuality } from './quality.js';
 import { SINK, SLOW_MOTION, sinkPose, RESCUE, onTheLip } from './cup-celebration.js';
 import { t, num, plural, translateData, translatePage, LANGUAGES, lang, setLanguage } from './i18n.js';
 import './style.css';
@@ -47,8 +49,12 @@ translatePage();
 const canvas=$('game');
 // The stencil buffer cuts the cup's hole through the felt (cup-celebration.js).
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,stencil:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const gl=renderer.getContext();
+const quality=createQuality({storage:localStorage,version:APP_VERSION.id,search:location.search,screenRatio:window.devicePixelRatio,
+  gpu:String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||'')});
+// The shadows are drawn once per frame, when the frame asks for them: left to
+// itself three.js draws them again for every pass that renders the scene.
+renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=LEVEL.theme==='forest'?1:1.1;
@@ -58,7 +64,6 @@ const environmentMap=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviro
 scene.environment=environmentMap;scene.environmentIntensity=.16;
 const camera=new THREE.PerspectiveCamera(54,1,.08,200);
 const overviewCamera=new THREE.OrthographicCamera(-25,25,14,-14,.1,200);
-const clock=new THREE.Clock();
 const pointer=new THREE.Vector2();
 const raycaster=new THREE.Raycaster();
 const aimPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
@@ -118,7 +123,8 @@ const mp=createMultiplayer({
 });
 // Turns: a cannon shot heard before the replay has loaded the cannon waits for it.
 let pendingFire=null;
-let accumulator=0;
+let accumulator=0,lastFrame=null,frames=0;
+const pace=createPace();
 let bridgeAngle=LEVEL.bridge?.maxAngle||0;
 let launch=null;
 const pinRack=createPinRack(LEVEL.pins),pinStates=pinRack.states;
@@ -775,6 +781,23 @@ function resize(){
   renderer.setSize(w,h,false);
   forestRenderer?.resize(w,h);
 }
+// Everything the physics moves in small steps, drawn between the last two of them.
+const STEP=1/120;
+const clocks={get crown(){return crownTime},set crown(v){crownTime=v},get pendulum(){return pendulumTime},set pendulum(v){pendulumTime=v},
+  get comet(){return cometTime},set comet(v){cometTime=v},get wheel(){return wheelTime},set wheel(v){wheelTime=v}};
+const bridgeTilt={get angle(){return bridgeAngle},set angle(v){bridgeAngle=v}};
+const currentPhase=()=>state.phase;
+const between=createBetween([
+  {get:()=>state,keys:['x','z'],limit:1.5,when:currentPhase},
+  ...['boost','flight','fall','pipe','float','feed'].map(key=>({get:()=>typeof state[key]==='number'?state:null,keys:[key],limit:.05,when:currentPhase})),
+  ...Object.keys(clocks).map(key=>({get:()=>clocks,keys:[key],limit:.05})),
+  ...gateClocks.map((_,i)=>({get:()=>gateClocks,keys:[i],limit:.05})),
+  ...pinStates.map(pin=>({get:()=>pin,keys:['age'],limit:.05})),
+  {get:()=>bridgeTilt,keys:['angle'],limit:.2},
+  {get:()=>bellBridgeState,keys:['progress'],limit:.1},{get:()=>liftState,keys:['time'],limit:.05,when:()=>liftState.mode},
+  {get:()=>loopPosition,keys:['y'],limit:1.5},{get:()=>funnelPosition?.position,keys:['x','y','z'],limit:1.5},{get:()=>funnelPosition,keys:['progress'],limit:.1},
+  {get:()=>sink,keys:['t'],limit:.05},{get:()=>sink,keys:['y'],limit:1.5},{get:()=>rescue,keys:['t'],limit:.05},
+]);
 function draw(dt){
   const phase=state.phase;
   const ballHeight=phase==='falling'?state.fallY:surfaceHeight(state.x,state.z);
@@ -927,6 +950,7 @@ function draw(dt){
   camera.position.copy(cameraPosition);camera.lookAt(cameraTarget);
   const activeCamera=cameraOverview?overviewCamera:camera;
   course?.environment.updateView?.(activeCamera,ball.position,dt,cameraOverview);
+  if(frames++%quality.settings().shadowEvery===0)renderer.shadowMap.needsUpdate=true;
   if(forestRenderer)forestRenderer.render(activeCamera);else renderer.render(scene,activeCamera);
   const label=$('floatingLabel');
   if(phase==='moving'&&state.shotAge<1.15){
@@ -942,9 +966,11 @@ function clockRunning(){
   if(['intro','sinking','win'].includes(state.phase))return false;
   return !($('helpPanel').open||$('levelPanel').open||$('soundPanel').open||$('mpPanel').open);
 }
-function frame(){
+// `now` is the screen's own time for the frame: steadier than reading the clock here.
+function frame(now){
   requestAnimationFrame(frame);
-  const rawDt=clock.getDelta();realDt=Math.min(rawDt,.05);
+  const rawDt=lastFrame===null?0:Math.max(0,(now-lastFrame)/1000);lastFrame=now;realDt=pace(Math.min(rawDt,.05));
+  if(quality.frame(rawDt*1000))applyQuality();
   if(clockRunning())holeTime+=Math.min(rawDt,2);
   const slow=sink&&sink.t<SINK.settle&&!reducedCameraMotion?SLOW_MOTION:1;timeScale+=(slow-timeScale)*Math.min(1,realDt*8);
   const dt=realDt*timeScale;elapsed+=dt;
@@ -975,8 +1001,44 @@ function frame(){
   $('meterFill').style.width=`${Math.max(0,Math.min(100,state.power*100))}%`;
   accumulator+=dt;
   let steps=0;
-  while(accumulator>=1/120&&steps<8){physics(1/120);accumulator-=1/120;steps++}
-  draw(dt);
+  while(accumulator>=STEP&&steps<8){between.remember();physics(STEP);accumulator-=STEP;steps++}
+  between.show(Math.min(1,accumulator/STEP),()=>draw(dt));
+  if(frames%8===0)timeFrame();
+}
+// Now and then: how long until the graphics card is done with the frame.
+function timeFrame(){
+  const started=performance.now(),fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(!fence)return;gl.flush();
+  const check=()=>{
+    const ms=performance.now()-started;
+    if(gl.getSyncParameter(fence,gl.SYNC_STATUS)!==gl.SIGNALED&&ms<100){setTimeout(check,2);return}
+    gl.deleteSync(fence);quality.drew(ms);
+  };
+  setTimeout(check,2);
+}
+// These worlds are lit for the post-processing (forest-renderer.js). Without it, light
+// shafts and glows land on the finished picture and burn it out: dim them, once.
+const POST_WORLD=['forest','clockwork','moon'].includes(LEVEL.theme);
+let glowsDimmed=false;
+function dimGlows(){
+  if(glowsDimmed)return;glowsDimmed=true;
+  const glows=new Set();scene.traverse(o=>{if(o.material?.blending===THREE.AdditiveBlending&&o.material.color)glows.add(o.material)});
+  for(const material of glows)material.color.multiplyScalar(.15);
+}
+// Bring the picture to the current level; the post-processing goes when the level has none.
+function applyQuality(){
+  const q=quality.settings();
+  root.dataset.quality=q.name;renderer.setPixelRatio(q.ratio);
+  scene.traverse(light=>{
+    if(!light.isLight||!light.castShadow)return;
+    light.userData.fullShadow??=light.shadow.mapSize.x;
+    const size=Math.min(light.userData.fullShadow,q.shadow);
+    if(size===light.shadow.mapSize.x)return;
+    light.shadow.mapSize.set(size,size);light.shadow.map?.dispose();light.shadow.map=null;
+  });
+  if(forestRenderer&&!q.post){forestRenderer.dispose();forestRenderer=null}
+  if(POST_WORLD&&!q.post)dimGlows();
+  forestRenderer?.setShading(q.ao);
+  resize();
 }
 function overviewAim(ev,activeCamera=overviewCamera){
   pointer.set(ev.clientX/innerWidth*2-1,-(ev.clientY/innerHeight*2-1));
@@ -1076,7 +1138,7 @@ for(const key of ['music','effects','ambience'])$(`${key}Level`).addEventListene
 applySound();
 window.addEventListener('resize',resize);
 // Back from another tab: the time away is not the hole's.
-document.addEventListener('visibilitychange',()=>{audio.setHidden(document.hidden);if(!document.hidden)clock.getDelta()});
+document.addEventListener('visibilitychange',()=>{audio.setHidden(document.hidden);lastFrame=null;quality.restart()});
 
 const recordText=level=>{const best=localStorage.getItem(level.recordKey);return best?`${starText(bestStars(localStorage,level))} · ${t('Bästa {n}',{n:best})}`:t('Inget rekord')};
 function openLevels(){
@@ -1318,15 +1380,16 @@ async function init(){
   watchForUpdates(showUpdate);
   configureLevelUI();resize();
   try{course=await createCourse(scene)}catch(error){console.error(error);toast('Vissa modeller kunde inte läsas.');}
-  if(['forest','clockwork','moon'].includes(LEVEL.theme)){
+  if(quality.settings().post&&POST_WORLD){
     const {createForestRenderer}=await import('./forest-renderer.js');
-    forestRenderer=createForestRenderer(renderer,scene,camera);resize();
+    forestRenderer=createForestRenderer(renderer,scene,camera);
   }
+  applyQuality();
   $('playButton').disabled=false;
   $('loading').classList.add('done');updateUI();
   if(BOT){startBot();return}
   ghosts=createGhostBalls(scene,BALL_RADIUS);
-  frame();
+  requestAnimationFrame(frame);
   // Trophies: what the records already earn, quietly; GameVolt when the game runs there.
   if(!QA){trophies.setToast(showTrophyToast);trophies.check(true);trophies.loadSDK().then(ok=>{
     if(!ok)return;

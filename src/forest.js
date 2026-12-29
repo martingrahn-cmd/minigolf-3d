@@ -67,6 +67,8 @@ function tree(parent,x,y,z,scale,seed,animated){
       o.material=Array.isArray(o.material)?o.material.map(m=>Object.assign(m.clone(),{transparent:true})):Object.assign(o.material.clone(),{transparent:true});
       o.userData.forestOccluder=true;
     });
+    // Elsewhere only the crowns sway: the trunks go in with the rest of the scenery.
+    else model.traverse(o=>{if(o.name==='trunk')batched(o)});
     return root;
   }
   const bark=material(palette.bark),litBark=material(0xa07349),darkLeaf=material(0x426d2a),leaf=material(palette.leaf),lightLeaf=material(palette.leafLight);
@@ -246,6 +248,7 @@ export function createForestEnvironment(scene,dress=forestProps,level){
     uniforms:{top:{value:new THREE.Color(FOREST_THEME.sky)},bottom:{value:new THREE.Color(FOREST_THEME.horizon)}},
     vertexShader:'varying vec3 vPosition;void main(){vPosition=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`uniform vec3 top;uniform vec3 bottom;varying vec3 vPosition;void main(){float h=normalize(vPosition).y;gl_FragColor=vec4(mix(bottom,top,smoothstep(-.3,.65,h)),1.);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,
   }));sky.castShadow=false;sky.frustumCulled=false;sky.userData.forestStatic=false;

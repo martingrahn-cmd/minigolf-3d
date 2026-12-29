@@ -24,6 +24,9 @@ export function createForestRenderer(renderer,scene,camera){
   composer.addPass(color);composer.addPass(ao);composer.addPass(bloom);composer.addPass(new OutputPass());
   let perspective=true;
   return {
+    // The contact shading draws the whole scene once more: the first thing to go.
+    setShading(on){ao.enabled=on},
+    dispose(){for(const pass of composer.passes)pass.dispose?.();composer.dispose()},
     resize(w,h){
       composer.setSize(w,h);
       const ratio=renderer.getPixelRatio();
