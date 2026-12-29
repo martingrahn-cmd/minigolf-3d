@@ -261,6 +261,9 @@ i[data-icon]{display:inline-flex;font-style:normal}
 @media(min-width:701px) and (max-width:790px){.brand>span:last-child{display:none}}
 @media(max-width:400px){.brand,.hole-tag .tag-dot{display:none}}
 @media(max-width:345px){.hole-tag{padding:9px 6px}.utility-bar{gap:2px}.utility-bar .camera-button,.utility-bar .icon-button,#cameraButton,.utility-bar .menu-link{width:32px}}
+/* GameVolt pins its account button to the top right corner, on top of the header's
+   buttons. It belongs in the main menu; during a hole the corner is the game's. */
+body:has(#menu.hidden) #gv-user-widget{visibility:hidden}
 .secondary-button[hidden]{display:none}
 .card-actions{display:flex}.card-actions>*{flex:1 1 0}
 
