@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS } from '../src/levels.js';
-import { WORLDS, ROUND, CAMPAIGN, resolveSelection, nextInRound } from '../src/round.js';
+import { WORLDS, ROUND, CAMPAIGN, resolveSelection, nextInRound, menuWorlds } from '../src/round.js';
 
 test('the campaign has three worlds of six holes numbered 1–18, and Spökhamnen stands beside it', () => {
   assert.equal(WORLDS.filter(world => !world.special).length, 3);
@@ -63,4 +63,14 @@ test('the next hole follows the round and stops when nothing more is built',()=>
   assert.equal(nextInRound(19).slot.level.name,'Spökplankan');
   assert.equal(nextInRound(23).slot.level.name,'Spökskeppet');
   assert.equal(nextInRound(24).slot,null,'The finale ends the world');
+});
+
+test('Spökhamnen comes first in the menu around Halloween and last the rest of the year', () => {
+  const order=(month,day)=>menuWorlds(new Date(2027,month-1,day)).map(entry=>entry.world.key);
+  const usual=['clockwork','forest','moon','halloween'],halloween=['halloween','clockwork','forest','moon'];
+  for(const [month,day] of [[1,1],[9,30],[11,8],[12,29]])assert.deepEqual(order(month,day),usual,`${month}-${day}`);
+  for(const [month,day] of [[10,1],[10,31],[11,7]])assert.deepEqual(order(month,day),halloween,`${month}-${day}`);
+  // Its label follows the season; its place in the round, holes 19–24, never changes.
+  assert.deepEqual(menuWorlds(new Date(2027,9,31)).map(entry=>[entry.w,entry.inSeason]),[[3,true],[0,false],[1,false],[2,false]]);
+  assert.ok(menuWorlds(new Date(2026,11,29)).every((entry,i)=>entry.w===i&&!entry.inSeason));
 });

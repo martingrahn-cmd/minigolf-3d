@@ -105,7 +105,7 @@ De fem tidiga prototyperna (Kanonkurvan, Dubbelstudsen, Vippvarvet, Neonslussen 
 
 **Placering.** Spökhamnen är en specialvärld, hål 19–24, med Spökskeppet som final.
 - Den har egna stjärnor (18) men räknas inte till kampanjens 54, och kampanjens slut efter Månraketen är oförändrat.
-- Menyn visar den först, med ett eget mörkt kort, så länge den är i säsong.
+- Menyn visar den först med etiketten HALLOWEEN från 1 oktober till 7 november, varje år. Resten av året ligger den sist (`season` och `menuWorlds` i `src/round.js`). Kortet är alltid mörkt.
 - Rundan i kampanjen går aldrig vidare in i Spökhamnen. Inne i världen leder *Nästa hål* vidare till nästa spökhål.
 - Gamla länkar som `?proto=kanonkurvan` hittar hålet.
 - Rekorden har nya nycklar eftersom flera par har ändrats.
